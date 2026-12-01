@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Generate a self-contained, offline, searchable site from the archive database.
 
-    python build_site.py --out ../site
+    python build_site.py            # writes ../docs/index.html
 
 The output is a single `index.html` with the data embedded, so it works from a
 plain file:// double-click and can be published to GitHub Pages unchanged.
@@ -298,7 +298,7 @@ syncTabs(); run();
 
 def main() -> int:
     ap = argparse.ArgumentParser(description="Build the offline archive site")
-    ap.add_argument("--out", type=Path, default=HERE.parent / "site")
+    ap.add_argument("--out", type=Path, default=HERE.parent / "docs")
     ap.add_argument("--db", type=Path, default=DB)
     args = ap.parse_args()
 

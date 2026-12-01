@@ -60,11 +60,11 @@ Errors come back as `{"error": ...}` with a 400 or 404.
 ## Offline site
 
 ```powershell
-python build_site.py --out ../site
+python build_site.py
 ```
 
-Writes a single self-contained `../site/index.html` (about 2 MB) with the data embedded, so
-it works from a `file://` double-click and from GitHub Pages without a build step. It has a
+Writes a single self-contained `../docs/index.html` (about 2 MB) with the data embedded, so
+it works from a `file://` double-click and from GitHub Pages: Settings -> Pages -> Deploy from a branch -> main -> `/docs`. It has a
 search box, category tabs, item/NPC/quest/shop pages, clickable drop tables that jump
 between NPCs and items, and the era wiki excerpt on each entity.
 

@@ -23,7 +23,7 @@ Start with the archive when you need a number, the wiki when you need an explana
 | `archive/export_json.py` | 2 KB | dumps the tables to plain JSON |
 | `archive/build_site.py` | 13 KB | builds the offline site |
 | `archive/mcp_server.py` | 8 KB | MCP tools for AI clients |
-| `site/index.html` | 2.1 MB | searchable offline site, data embedded |
+| `docs/index.html` | 2.1 MB | searchable offline site, data embedded, Pages-ready |
 | `era-wiki/rag_era.py` | 14 KB | retrieval and reading tool |
 | `era-wiki/OSRSRAG1_era.sqlite3` | 14 MB | prebuilt index, 10,409 chunks |
 | `era-wiki/osrs_wiki_2004_final.db` | 15 MB | era wiki edition, 4,558 pages (`pages(title, text)`) |
@@ -50,10 +50,10 @@ python query.py quest dragon              # varps and stage constants
 python query.py search "rune scimitar"    # full-text across items, NPCs, objects
 python query.py item "Rune platebody" --wiki   # add the era wiki prose
 python serve.py --port 8765               # JSON endpoint for other tools
-python build_site.py --out ../site         # rebuild the offline site
+python build_site.py                       # rebuild docs/index.html
 ```
 
-For people, open `site/index.html` ? search box, item/NPC/quest pages, clickable drop
+For people, open `docs/index.html` ? search box, item/NPC/quest pages, clickable drop
 tables. For automation, `serve.py` or `mcp_server.py`.
 
 Wiki retrieval, from `era-wiki/`:
