@@ -237,6 +237,16 @@ def render(rec: dict) -> None:
             print(f"    {rec['wiki']['excerpt']}")
 
 
+def to_text(rec: dict) -> str:
+    """Render one record as text, for callers that are not the CLI."""
+    import contextlib
+    import io
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        render(rec)
+    return buf.getvalue()
+
+
 def cmd_stats(con, args) -> None:
     meta = dict(con.execute("SELECT key, value FROM meta").fetchall())
     if args.json:

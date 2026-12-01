@@ -57,6 +57,38 @@ Binds `127.0.0.1` only, read-only, standard library only. Routes: `/stats`, `/se
 `/item`, `/npc`, `/object`, `/shop`, `/quest`; add `&wiki=1` to include the era wiki page.
 Errors come back as `{"error": ...}` with a 400 or 404.
 
+## Offline site
+
+```powershell
+python build_site.py --out ../site
+```
+
+Writes a single self-contained `../site/index.html` (about 2 MB) with the data embedded, so
+it works from a `file://` double-click and from GitHub Pages without a build step. It has a
+search box, category tabs, item/NPC/quest/shop pages, clickable drop tables that jump
+between NPCs and items, and the era wiki excerpt on each entity.
+
+## MCP server
+
+```powershell
+python mcp_server.py        # JSON-RPC over stdio
+```
+
+Tools: `archive_search`, `archive_item`, `archive_npc`, `archive_object`, `archive_shop`,
+`archive_quest`, `archive_wiki_page`. Example client entry:
+
+```json
+{
+  "mcp": {
+    "2004scape-archive": {
+      "type": "local",
+      "command": ["python", "archive/mcp_server.py"],
+      "enabled": true
+    }
+  }
+}
+```
+
 ## JSON export
 
 ```powershell
