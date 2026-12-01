@@ -1,0 +1,76 @@
+{
+  "name": "OSRS wiki — 2004-era snapshot",
+  "source": "offline OSRS wiki dump (osrs_wiki.db, pages(title, text))",
+  "cutoff": "2004-12-06",
+  "cutoff_reason": "Monkey Madness I release; before Dragon scimitar (29 March 2005)",
+  "rule": "Include pages whose |release field is on or before the cutoff; exclude later and undated pages.",
+  "counts": {
+    "source_pages": 36786,
+    "included": 4558,
+    "excluded_after_cutoff": 23652,
+    "undated_excluded": 8576,
+    "markdown_files_copied": 459
+  },
+  "excluded_samples": [
+    {
+      "title": "Salt-crusted lamp",
+      "release": "2026-11-25"
+    },
+    {
+      "title": "Scoreboard (Prison of Ræun)",
+      "release": "2026-11-25"
+    },
+    {
+      "title": "Scratched note",
+      "release": "2026-11-25"
+    },
+    {
+      "title": "Skeleton Fremennik (The Graveyard)",
+      "release": "2026-11-25"
+    },
+    {
+      "title": "Soggy ownership note",
+      "release": "2026-11-25"
+    },
+    {
+      "title": "Soul essence",
+      "release": "2026-11-25"
+    },
+    {
+      "title": "Sunken treasure",
+      "release": "2026-11-25"
+    },
+    {
+      "title": "TankTester",
+      "release": "2026-11-25"
+    },
+    {
+      "title": "The Graveyard (music track)",
+      "release": "2026-11-25"
+    },
+    {
+      "title": "The blind seer",
+      "release": "2026-11-25"
+    },
+    {
+      "title": "UrSpadeIsMine",
+      "release": "2026-11-25"
+    },
+    {
+      "title": "Waterlogged book (The Graveyard)",
+      "release": "2026-11-25"
+    },
+    {
+      "title": "Fairytale III - Nexus of Power",
+      "release": "2027-12-31"
+    },
+    {
+      "title": "Fool's Gold",
+      "release": "2027-12-31"
+    },
+    {
+      "title": "The Chosen Commander",
+      "release": "2027-12-31"
+    }
+  ]
+}

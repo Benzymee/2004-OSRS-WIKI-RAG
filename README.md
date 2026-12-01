@@ -1,0 +1,60 @@
+# 2004 OSRS Wiki RAG
+
+A local retrieval tool over a 2004-era edition of the Old School RuneScape wiki, cut off at **6 December 2004** — the release of Monkey Madness I, and before the Dragon scimitar (29 March 2005).
+
+Retrieval and reading run offline. Nothing is uploaded anywhere.
+
+## Contents
+
+| File | Size | Purpose |
+|---|---|---|
+| `era-wiki/rag_era.py` | 14 KB | retrieval and reading tool |
+| `era-wiki/OSRSRAG1_era.sqlite3` | 14 MB | prebuilt index, 10,409 chunks |
+| `era-wiki/osrs_wiki_2004_final.db` | 15 MB | era wiki edition, 4,558 pages (`pages(title, text)`) |
+| `era-wiki/quest_rewrites.jsonl` | 140 KB | 68 quest guides rewritten to the 2004 era |
+| `era-wiki/manifest.json` | 2 KB | build statistics and cutoff rule |
+| `era-wiki/final_build_report.json` | 96 B | final edition counts |
+| `era-wiki/build_final.py`, `era-wiki/fix_rewrites.py` | 4 KB | edition build and repair helpers |
+
+## Requirements
+
+- Python 3.10+
+- Retrieval needs only the standard library (`sqlite3`)
+- Optional: a local Ollama instance, or the `opencode` CLI, for the `ask` command
+
+## Usage
+
+Run from `era-wiki/`:
+
+```powershell
+python rag_era.py context "dragon scimitar"        # retrieved passages, no generation
+python rag_era.py show "Monkey Madness I"          # one page or quest guide, verbatim
+python rag_era.py ask "How do I start Monkey Madness?"   # local model answers from the passages
+python rag_era.py index                            # rebuild the index from local files
+```
+
+`context` and `show` never call a model. `ask` uses `RAG_MODEL` when set, otherwise a local Ollama model, and falls back to printing the retrieved passages if no model is reachable.
+
+## What is in the edition
+
+- 4,558 pages whose `|release` field is on or before 6 December 2004
+- 23,652 later pages excluded entirely — Hunter, Construction, Slayer, Farming, the Grand Exchange, the Dragon scimitar and Monkey Madness II among them
+- 8,576 undated pages excluded
+- Included pages are era-cleaned: lines naming post-2004 content are removed, along with History, Trivia, Update history, Gallery, See also and References sections
+
+## Index layout
+
+The index is an SQLite database with two tables:
+
+- `chunks(id, path, part, body)` — 10,409 text chunks taken from the era wiki database, era-cleaned page text, the quest rewrites and the edition's build notes
+- `state(path, mtime, size)` — build bookkeeping used by `index` for incremental updates
+
+Retrieval is keyword based: candidate chunks are filtered on the longest query term and ranked by term coverage and length-normalised frequency. Source labels in results are the file paths that were indexed at build time; some of those files are build-time notes that are not shipped here.
+
+## Limitations
+
+This is a **filtered and cleaned edition of current wiki pages**, not a historical archive. The source dump holds only present-day revisions — the earliest available OSRS wiki revisions date from 2013 — so contemporaneous 2004 page text does not exist. Clean-up removes references to later content, but the underlying descriptions still reflect the modern OSRS game rather than a verbatim 2004 RuneScape snapshot. Quest steps and item or location facts are kept where they were available by the cutoff.
+
+## Attribution and licence
+
+Wiki text originates from the [Old School RuneScape Wiki](https://oldschool.runescape.wiki) and is licensed under CC BY-NC-SA 3.0: attribution required, non-commercial use only, share-alike. The rewritten quest guides are derived from that text and carry the same licence.
