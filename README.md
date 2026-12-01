@@ -1,13 +1,23 @@
 # 2004 OSRS Wiki RAG
 
-A local retrieval tool over a 2004-era edition of the Old School RuneScape wiki, cut off at **6 December 2004** — the release of Monkey Madness I, and before the Dragon scimitar (29 March 2005).
+Two layers over the same era: a **content-grounded archive** built from the Lost City server content, and a **wiki RAG** over a 2004-era edition of the Old School RuneScape wiki cut off at **6 December 2004** — the release of Monkey Madness I, and before the Dragon scimitar (29 March 2005).
 
 Retrieval and reading run offline. Nothing is uploaded anywhere.
+
+| Layer | Location | Answers |
+|---|---|---|
+| Facts | `archive/` | item stats, shops, drop rates, wield requirements, quest stages — straight from the server content |
+| Prose | `era-wiki/` | era wiki text and rewritten quest guides, for context and walkthroughs |
+
+Start with the archive when you need a number, the wiki when you need an explanation. Where they disagree, the archive reflects the server revision.
 
 ## Contents
 
 | File | Size | Purpose |
 |---|---|---|
+| `archive/2004scape_content.sqlite3` | 2.5 MB | content-grounded facts for the January 17, 2005 edition |
+| `archive/extract_content.py` | 11 KB | builds that database from a Lost City content checkout |
+| `archive/query.py` | 7 KB | CLI lookups and full-text search |
 | `era-wiki/rag_era.py` | 14 KB | retrieval and reading tool |
 | `era-wiki/OSRSRAG1_era.sqlite3` | 14 MB | prebuilt index, 10,409 chunks |
 | `era-wiki/osrs_wiki_2004_final.db` | 15 MB | era wiki edition, 4,558 pages (`pages(title, text)`) |
@@ -19,12 +29,22 @@ Retrieval and reading run offline. Nothing is uploaded anywhere.
 ## Requirements
 
 - Python 3.10+
-- Retrieval needs only the standard library (`sqlite3`)
-- Optional: a local Ollama instance, or the `opencode` CLI, for the `ask` command
+- Both tools need only the standard library (`sqlite3`)
+- Optional: a local Ollama instance, or the `opencode` CLI, for the wiki `ask` command
 
 ## Usage
 
-Run from `era-wiki/`:
+Archive lookups, from `archive/`:
+
+```powershell
+python query.py item "Rune platebody"     # cost, worn slot, requirement, quest gate
+python query.py npc "Lesser demon"        # level, options, drop table with rates
+python query.py shop dragon               # stock lines with quantity and price
+python query.py quest dragon              # varps and stage constants
+python query.py search "rune scimitar"    # full-text across items, NPCs, objects
+```
+
+Wiki retrieval, from `era-wiki/`:
 
 ```powershell
 python rag_era.py context "dragon scimitar"        # retrieved passages, no generation
