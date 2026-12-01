@@ -16,6 +16,8 @@ ERA = HERE.parent / "era-wiki"
 PAGES_DB = ERA / "osrs_wiki_2004_final.db"
 
 _titles: list[str] | None = None
+_index: dict[str, str] | None = None
+_sorted: list[tuple[str, str]] | None = None
 
 
 def available() -> bool:
@@ -41,6 +43,22 @@ def titles() -> list[str]:
     return _titles
 
 
+def _build() -> None:
+    """Normalise every title once, so lookups do not re-scan the edition."""
+    global _index, _sorted
+    if _index is not None:
+        return
+    _index, pairs = {}, []
+    for title in titles():
+        norm = _norm(title)
+        if not norm:
+            continue
+        _index.setdefault(norm, title)
+        pairs.append((norm, title))
+    pairs.sort()
+    _sorted = pairs
+
+
 def resolve(name: str) -> str | None:
     """Best page title for an entity name, or None when nothing fits."""
     if not available() or not name:
@@ -48,13 +66,22 @@ def resolve(name: str) -> str | None:
     target = _norm(name)
     if not target:
         return None
-    exact = [t for t in titles() if _norm(t) == target]
-    if exact:
-        return exact[0]
-    prefixed = [t for t in titles()
-                if _norm(t).startswith(target + " ") or target.startswith(_norm(t) + " ")]
-    if prefixed:
-        plain = [t for t in prefixed if "(" not in t] or prefixed
+    _build()
+    if target in _index:
+        return _index[target]
+
+    import bisect
+    start = bisect.bisect_left(_sorted, (target, ""))
+    candidates = []
+    for norm, title in _sorted[start:start + 200]:
+        if not norm.startswith(target + " ") and norm != target:
+            break
+        candidates.append(title)
+    if not candidates:
+        candidates = [title for norm, title in _sorted
+                      if target.startswith(norm + " ")][:40]
+    if candidates:
+        plain = [t for t in candidates if "(" not in t] or candidates
         return sorted(plain, key=lambda t: (len(t), t))[0]
     return None
 

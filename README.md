@@ -17,7 +17,8 @@ Where the two disagree, trust the facts layer: it is extracted from the same con
 
 | For | Use | What it does |
 |---|---|---|
-| Players | `docs/index.html` | one self-contained page: search, item/NPC/quest/shop pages, clickable drop tables |
+| Players | `docs/` | 7,639 static pages: search, item/NPC/quest/shop pages, clickable drop tables |
+| Crawlers and AI | `docs/llms.txt` | a plain-language index of the site and its data |
 | AI clients | `archive/mcp_server.py` | seven MCP tools over stdio |
 | Scripts and bots | `archive/serve.py` | read-only JSON on `127.0.0.1:8765` |
 | Terminal | `archive/query.py` | fast lookups with `--wiki` and `--json` |
@@ -31,7 +32,19 @@ Open `docs/index.html` — double-click works, no server needed.
 
 To publish it, in the repository go to **Settings → Pages → Deploy from a branch → `main` → `/docs`**. No build step runs on Pages; the file is committed ready to serve.
 
-Search `rune scimitar` or `lesser demon`, tab through Items / NPCs / Quests / Shops / Objects, and click any drop line to jump between the NPC and the item.
+Every entity has its own page ? `item/rune_platebody.html`, `npc/lesser_demon.html`, `quest/mm.html` ? rendered as complete HTML rather than client-side, so a browser, a search engine and an AI agent all read the same text. Links in drop tables jump between the NPC and the item, and each page carries its era wiki excerpt.
+
+The search box is progressive enhancement: it loads `data/search.json` on first keystroke, and without JavaScript the site still browses through `browse/item.html`, `browse/npc.html` and the other alphabetical indexes.
+
+For machines the site also publishes:
+
+| Path | Contents |
+|---|---|
+| `docs/llms.txt` | what the site is, what each field means, and where the data files are |
+| `docs/data/archive.json` | the whole dataset as JSON |
+| `docs/data/search.json` | compact `[kind, id, name]` lookup index |
+| `docs/sitemap.xml` | every page, for crawlers |
+| `docs/robots.txt` | crawl policy and sitemap pointer |
 
 ## Quick start: terminal
 

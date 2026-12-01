@@ -63,10 +63,16 @@ Errors come back as `{"error": ...}` with a 400 or 404.
 python build_site.py
 ```
 
-Writes a single self-contained `../docs/index.html` (about 2 MB) with the data embedded, so
-it works from a `file://` double-click and from GitHub Pages: Settings -> Pages -> Deploy from a branch -> main -> `/docs`. It has a
-search box, category tabs, item/NPC/quest/shop pages, clickable drop tables that jump
-between NPCs and items, and the era wiki excerpt on each entity.
+Writes `../docs/`: one complete HTML page per item, NPC, quest, shop and object (7,639 in
+total), plus an index with search, alphabetical browse pages, and machine files.
+
+- Pages are rendered as HTML on the server side of the build, so crawlers and AI agents read
+  the same content a browser shows. No client-side rendering.
+- `data/search.json` powers the search box; `data/archive.json` is the whole dataset;
+  `llms.txt` explains both to an agent; `sitemap.xml` and `robots.txt` cover crawling.
+- GitHub Pages serves it from `main` -> `/docs` with no build step.
+
+`--base-url` sets the absolute URL used in the sitemap, `llms.txt` and `robots.txt`.
 
 ## MCP server
 

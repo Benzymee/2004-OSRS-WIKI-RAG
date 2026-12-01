@@ -1,0 +1,45 @@
+# 2004scape archive
+
+> Item, NPC, shop, drop and quest data for the 2004-era RuneScape preserved by Lost City
+> (2004scape, content revision 289, edition: Lost City - January 17, 2005).
+
+The facts are extracted from the server content repository, not from a wiki, so they match
+the revision the servers run. A second layer of 2004-era wiki prose (cutoff 6 December 2004)
+is available through the local retrieval tool in `era-wiki/`.
+
+## Machine-readable data
+
+- [https://benzymee.github.io/2004-OSRS-WIKI-RAG/data/archive.json](https://benzymee.github.io/2004-OSRS-WIKI-RAG/data/archive.json): the whole dataset as JSON,
+  keys `meta`, `items`, `npcs`, `objects`, `shops`, `quests`.
+- [https://benzymee.github.io/2004-OSRS-WIKI-RAG/data/search.json](https://benzymee.github.io/2004-OSRS-WIKI-RAG/data/search.json): compact `[kind, id, name]`
+  index for lookup.
+- Entity pages are plain HTML with the content in the document, no client rendering:
+  `https://benzymee.github.io/2004-OSRS-WIKI-RAG/item/<id>.html`, `/npc/<id>.html`, `/quest/<id>.html`,
+  `/shop/<id>.html`, `/object/<id>.html`.
+- For structured queries there is also a local JSON endpoint and an MCP server in the
+  repository under `archive/`.
+
+## What the data means
+
+- `items`: name, examine text, base cost in coins, members flag, worn slot, weight,
+  stackable and tradeable flags, shop options, wield requirements (skill, level, quest gate),
+  and the NPCs that drop it.
+- `drops`: each row is one branch of a drop table. `piece/denominator` is the real chance,
+  already differenced against the previous threshold in the chain, so `1/128` is a true
+  probability rather than a cumulative cutoff.
+- `npcs`: name, examine text, shown combat level, options, and drop rows.
+- `shops` / `shop_stock`: shop inventories with quantity and price per line.
+- `quests` / `quest_stages`: quest ids, varps, and the stage constants that track progress.
+
+## Counts
+
+2,659 items, 1,596 NPCs, 3,103 objects,
+206 shops, 69 quests.
+
+## Boundaries
+
+- Edition: Lost City - January 17, 2005; content commit a60809082bc9f8fbdaa00c7b1a1d3fd6134c18fe.
+- NPC combat stats live in engine parameters, not configs, so they are absent.
+- Config merge order approximates the official build order.
+- Facts are derived from Jagex game data republished for historical preservation; no assets
+  are included. Non-commercial use.
