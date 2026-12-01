@@ -1,0 +1,10 @@
+name = "osrs-2004-archive-api"
+main = "src/index.js"
+compatibility_date = "2026-01-01"
+
+# Custom domain on the existing zone; workers.dev stays disabled so no account
+# subdomain appears in a public URL.
+routes = [{ pattern = "2004.benzymeshcwge.site", custom_domain = true }]
+
+[vars]
+# WORKER_TOKEN = "change-me"

@@ -1,31 +1,23 @@
 (function () {
-  const q = document.getElementById('q');
+  const q = document.getElementById('q'), hits = document.getElementById('hits');
   if (!q) return;
-  const hits = document.getElementById('hits');
-  const base = document.body.dataset.base || '.';
-  const INDEX = window.ARCHIVE_SEARCH || [];
-
-  function esc(t) {
-    return String(t).replace(/[&<>]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+  let index = null, loading = null;
+  function load() {
+    if (index) return Promise.resolve(index);
+    if (!loading) loading = fetch('/data/index.json').then(r => r.json()).then(rows => index = rows).catch(() => index = []);
+    return loading;
   }
-
-  function render(rows) {
-    hits.innerHTML = '';
-    if (!rows.length) { hits.innerHTML = '<p class="muted">No matches.</p>'; return; }
-    const frag = document.createDocumentFragment();
-    rows.slice(0, 80).forEach(r => {
-      const a = document.createElement('a');
-      a.className = 'hit';
-      a.href = base + '/' + r[0] + '/' + r[1] + '.html';
-      a.innerHTML = '<span>' + esc(r[2]) + '</span><span class="k">' + r[0] + '</span>';
-      frag.appendChild(a);
-    });
-    hits.appendChild(frag);
-  }
-
   q.addEventListener('input', () => {
     const text = q.value.trim().toLowerCase();
     if (!text) { hits.innerHTML = ''; return; }
-    render(INDEX.filter(r => r[2].toLowerCase().includes(text) || r[1].includes(text)));
+    load().then(rows => {
+      const out = [];
+      for (const r of rows) {
+        if (r[1].toLowerCase().includes(text) || r[0].includes(text)) { out.push(r); if (out.length >= 80) break; }
+      }
+      hits.innerHTML = out.length ? out.map(r =>
+        '<a class="hit" href="/wiki/' + r[0] + '.html">' + r[1].replace(/[&<>]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c])) + '</a>'
+      ).join('') : '<p class="dim">No matches.</p>';
+    });
   });
 })();
