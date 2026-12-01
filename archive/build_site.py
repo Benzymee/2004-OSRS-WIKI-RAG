@@ -78,30 +78,21 @@ SEARCH_JS = """\
   if (!q) return;
   const hits = document.getElementById('hits');
   const base = document.body.dataset.base || '.';
-  let index = null, loading = null;
+  const INDEX = window.ARCHIVE_SEARCH || [];
 
-  function load() {
-    if (index) return Promise.resolve(index);
-    if (!loading) {
-      loading = fetch(base + '/data/search.json')
-        .then(r => r.json())
-        .then(rows => (index = rows))
-        .catch(() => (index = []));
-    }
-    return loading;
+  function esc(t) {
+    return String(t).replace(/[&<>]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
   }
 
-  function render(rows, text) {
+  function render(rows) {
     hits.innerHTML = '';
-    if (!text) return;
     if (!rows.length) { hits.innerHTML = '<p class="muted">No matches.</p>'; return; }
     const frag = document.createDocumentFragment();
-    rows.slice(0, 60).forEach(r => {
+    rows.slice(0, 80).forEach(r => {
       const a = document.createElement('a');
       a.className = 'hit';
       a.href = base + '/' + r[0] + '/' + r[1] + '.html';
-      a.innerHTML = '<span>' + r[2].replace(/[&<>]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c])) + '</span>' +
-                    '<span class="k">' + r[0] + '</span>';
+      a.innerHTML = '<span>' + esc(r[2]) + '</span><span class="k">' + r[0] + '</span>';
       frag.appendChild(a);
     });
     hits.appendChild(frag);
@@ -110,9 +101,109 @@ SEARCH_JS = """\
   q.addEventListener('input', () => {
     const text = q.value.trim().toLowerCase();
     if (!text) { hits.innerHTML = ''; return; }
-    load().then(rows => {
-      const matches = rows.filter(r => r[2].toLowerCase().includes(text) || r[1].includes(text));
-      render(matches, text);
+    render(INDEX.filter(r => r[2].toLowerCase().includes(text) || r[1].includes(text)));
+  });
+})();
+"""
+
+
+
+STANDALONE_JS = """\
+(function () {
+  const D = window.ARCHIVE_DATA;
+  const KINDS = [['item','items'],['npc','npcs'],['quest','quests'],['shop','shops'],['object','objects']];
+  const ALL = [];
+  KINDS.forEach(([k, key]) => (D[key] || []).forEach(r => ALL.push({ k: k, r: r })));
+  const q = document.getElementById('q');
+  const hits = document.getElementById('hits');
+  const view = document.getElementById('view');
+
+  function esc(t) {
+    return String(t === null || t === undefined ? '' : t)
+      .replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  }
+  function pretty(id) {
+    return String(id).replace(/^~/, '').replace(/_/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2')
+      .replace(/\b\w/g, c => c.toUpperCase());
+  }
+  function find(kind, name) {
+    return ALL.find(x => x.k === kind && (x.r.name || x.r.id) === name) || null;
+  }
+  function go(kind, name) {
+    const hit = find(kind, name);
+    if (hit) { q.value = ''; hits.innerHTML = ''; show(hit.k, hit.r); }
+  }
+  function facts(list) {
+    const kept = list.filter(Boolean);
+    return kept.length ? '<ul class="facts">' + kept.map(f => '<li>' + f + '</li>').join('') + '</ul>' : '';
+  }
+  function rows(headers, data, numeric) {
+    const num = numeric || [];
+    let h = '<table><thead><tr>' + headers.map((x, i) =>
+      '<th' + (num.includes(i) ? ' class="n"' : '') + '>' + esc(x) + '</th>').join('') + '</tr></thead><tbody>';
+    data.forEach(r => {
+      h += '<tr>' + r.map((c, i) => '<td' + (num.includes(i) ? ' class="n"' : '') + '>' + c + '</td>').join('') + '</tr>';
+    });
+    return h + '</tbody></table>';
+  }
+  function show(kind, r) {
+    let h = '';
+    if (kind === 'item') {
+      h = '<h1>' + esc(r.name) + '</h1><p class="muted">' + esc(r.desc || '') + '</p>' +
+        facts([r.cost ? '<b>' + r.cost.toLocaleString() + '</b> gp' : '',
+               r.members ? 'members' : 'free to play',
+               r.slot ? 'slot <b>' + esc(r.slot) + '</b>' : '',
+               r.weight ? 'weight <b>' + esc(r.weight) + '</b>' : '',
+               r.stackable ? 'stackable' : '',
+               r.tradeable === false ? 'untradeable' : '']);
+      if (r.reqs && r.reqs.length) {
+        h += '<h2>Required to wield</h2>' + rows(['Skill', 'Level', 'Quest'],
+          r.reqs.map(x => [esc(x.skill), String(x.level), x.gate ? esc(pretty(x.gate)) : '?']), [1]);
+      }
+      if (r.drops_from && r.drops_from.length) {
+        h += '<h2>Dropped by</h2><p>' + r.drops_from.map(n =>
+          '<a data-go="' + esc(n) + '" data-kind="npc">' + esc(pretty(n)) + '</a>').join(', ') + '</p>';
+      }
+    } else if (kind === 'npc') {
+      h = '<h1>' + esc(r.name || r.id) + '</h1><p class="muted">' + esc(r.desc || '') + '</p>' +
+        facts([r.level ? 'combat level <b>' + esc(r.level) + '</b>' : 'no level shown',
+               r.ops ? esc(r.ops) : '']);
+      if (r.drops && r.drops.length) {
+        h += '<h2>Drops</h2>' + rows(['Item', 'Qty', 'Chance'], r.drops.map(d => [
+          find('item', pretty(d.item)) ? '<a data-go="' + esc(d.item) + '" data-kind="item">' + esc(pretty(d.item)) + '</a>' : esc(pretty(d.item)),
+          esc(d.qty), esc(d.rate)]), [1, 2]);
+      }
+    } else if (kind === 'quest') {
+      h = '<h1>' + esc(r.name || r.id) + '</h1><p class="muted">' + esc(r.id) + ' ? ' + r.scripts + ' scripts</p>';
+      if (r.stages && r.stages.length) {
+        h += '<h2>Stages</h2>' + rows(['Value', 'Stage', 'Constant'],
+          r.stages.map(s => [String(s.v), esc(pretty(s.stage)), '<span class="muted">' + esc(s.name) + '</span>']), [0]);
+      }
+    } else if (kind === 'shop') {
+      h = '<h1>' + esc(r.id) + '</h1><p class="muted">shop ? ' + r.stock.length + ' lines</p>' +
+        '<h2>Stock</h2>' + rows(['Item', 'Qty', 'Price'], r.stock.map(s => [esc(pretty(s.item)), esc(s.qty), esc(s.price)]), [1, 2]);
+    } else {
+      h = '<h1>' + esc(r.name) + '</h1><p class="muted">' + esc(r.desc || '') + '</p>' +
+        facts([r.size ? 'size <b>' + esc(r.size) + '</b>' : '', r.ops ? esc(r.ops) : '']);
+    }
+    view.innerHTML = h;
+  }
+  view.addEventListener('click', e => {
+    const a = e.target.closest('[data-go]');
+    if (a) go(a.dataset.kind, a.dataset.go);
+  });
+  q.addEventListener('input', () => {
+    const text = q.value.trim().toLowerCase();
+    hits.innerHTML = '';
+    if (!text) return;
+    const found = ALL.filter(x => (x.r.name || x.r.id || '').toLowerCase().includes(text) || (x.r.id || '').includes(text));
+    if (!found.length) { hits.innerHTML = '<p class="muted">No matches.</p>'; return; }
+    found.slice(0, 120).forEach(x => {
+      const b = document.createElement('a');
+      b.className = 'hit';
+      b.innerHTML = '<span>' + esc(x.r.name || x.r.id) + '</span><span class="k">' + x.k + '</span>';
+      b.onclick = () => { hits.innerHTML = ''; q.value = ''; show(x.k, x.r); };
+      hits.appendChild(b);
     });
   });
 })();
@@ -434,6 +525,38 @@ def browse_page(kind: str, rows: list[dict], root: str) -> tuple[str, str, dict]
 # build
 # ---------------------------------------------------------------------------
 
+
+def standalone(data: dict) -> str:
+    """One file with everything inlined: works from a USB stick with no server."""
+    payload = json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
+    counts = ", ".join(f"{len(data[k]):,} {k}" for k in ("items", "npcs", "objects", "shops", "quests"))
+    return f"""<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>2004scape archive (single file)</title>
+<style>{STYLE}</style>
+</head>
+<body>
+<header class="site">
+  <span class="brand">2004scape archive</span>
+  <div class="sub">single-file copy ? {esc(data["meta"].get("edition", ""))}</div>
+</header>
+<main>
+<h1>2004scape archive</h1>
+<p class="muted">Everything in one file: {counts}. Search below; no server, no network.</p>
+<input id="q" type="search" placeholder="Search items, NPCs, quests, shops, objects" autocomplete="off" autofocus>
+<div id="hits"></div>
+<div id="view"></div>
+</main>
+<script>window.ARCHIVE_DATA={payload};</script>
+<script>{STANDALONE_JS}</script>
+</body>
+</html>
+"""
+
+
 def build(out: Path, data: dict, base_url: str) -> None:
     (out / "assets").mkdir(parents=True, exist_ok=True)
     (out / "data").mkdir(parents=True, exist_ok=True)
@@ -446,8 +569,10 @@ def build(out: Path, data: dict, base_url: str) -> None:
                       ("shop", "shops"), ("object", "objects")):
         for r in data[key]:
             rows.append([kind, r["id"], r.get("name") or title(r["id"])])
-    (out / "data" / "search.json").write_text(
-        json.dumps(rows, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    search_json = json.dumps(rows, ensure_ascii=False, separators=(",", ":"))
+    (out / "data" / "search.json").write_text(search_json, encoding="utf-8")
+    (out / "assets" / "search-data.js").write_text(
+        "window.ARCHIVE_SEARCH=" + search_json.replace("</", "<\\/") + ";\n", encoding="utf-8")
     (out / "data" / "archive.json").write_text(
         json.dumps(data, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
 
@@ -475,8 +600,12 @@ def build(out: Path, data: dict, base_url: str) -> None:
                    description="Offline archive for the 2004scape Lost City servers: items, NPCs, "
                                "drops, shops and quests from the January 2005 content.",
                    jsonld=index_ld)
-    landing = landing.replace("</body>", '<script src="./assets/search.js"></script>\n</body>')
+    landing = landing.replace(
+        "</body>",
+        '<script src="./assets/search-data.js"></script>\n'
+        '<script src="./assets/search.js"></script>\n</body>')
     (out / "index.html").write_text(landing, encoding="utf-8")
+    (out / "standalone.html").write_text(standalone(data), encoding="utf-8")
     written += 1
 
     for r in data["items"]:

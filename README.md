@@ -34,7 +34,9 @@ To publish it, in the repository go to **Settings → Pages → Deploy from a br
 
 Every entity has its own page ? `item/rune_platebody.html`, `npc/lesser_demon.html`, `quest/mm.html` ? rendered as complete HTML rather than client-side, so a browser, a search engine and an AI agent all read the same text. Links in drop tables jump between the NPC and the item, and each page carries its era wiki excerpt.
 
-The search box is progressive enhancement: it loads `data/search.json` on first keystroke, and without JavaScript the site still browses through `browse/item.html`, `browse/npc.html` and the other alphabetical indexes.
+The search box is progressive enhancement: the index arrives as `assets/search-data.js` (a script, not a `fetch`, so search also works when you open the folder from `file://`), and without JavaScript the site still browses through `browse/item.html`, `browse/npc.html` and the other alphabetical indexes.
+
+For a single portable file there is `docs/standalone.html` ? 1.3 MB with all 7,633 entities, the search and the detail views inlined. Copy it to a USB stick or a phone and it works with no server and no network.
 
 For machines the site also publishes:
 
@@ -44,6 +46,7 @@ For machines the site also publishes:
 | `docs/data/archive.json` | the whole dataset as JSON |
 | `docs/data/search.json` | compact `[kind, id, name]` lookup index |
 | `docs/sitemap.xml` | every page, for crawlers |
+| `docs/standalone.html` | the whole archive as one portable file |
 | `docs/robots.txt` | crawl policy and sitemap pointer |
 
 ## Quick start: terminal

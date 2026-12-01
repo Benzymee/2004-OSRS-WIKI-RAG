@@ -68,8 +68,10 @@ total), plus an index with search, alphabetical browse pages, and machine files.
 
 - Pages are rendered as HTML on the server side of the build, so crawlers and AI agents read
   the same content a browser shows. No client-side rendering.
-- `data/search.json` powers the search box; `data/archive.json` is the whole dataset;
+- `assets/search-data.js` powers the search box (a script tag, so it also works from
+  `file://`), `data/search.json` carries the same index for programs, `data/archive.json` is the whole dataset;
   `llms.txt` explains both to an agent; `sitemap.xml` and `robots.txt` cover crawling.
+- `standalone.html` inlines everything (1.3 MB) for offline single-file use.
 - GitHub Pages serves it from `main` -> `/docs` with no build step.
 
 `--base-url` sets the absolute URL used in the sitemap, `llms.txt` and `robots.txt`.
