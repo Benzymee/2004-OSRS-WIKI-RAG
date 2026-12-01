@@ -1,5 +1,7 @@
 # 2004scape archive and wiki RAG
 
+**Live archive: [benzymee.github.io/2004-OSRS-WIKI-RAG](https://benzymee.github.io/2004-OSRS-WIKI-RAG/)** ? or download the repo and open `docs/index.html` offline.
+
 An offline, searchable archive for the 2004-era RuneScape preserved by [Lost City](https://github.com/LostCityRS), built for people playing the 2004scape servers on the 289 content revision.
 
 Two data layers over the same era, one database on top of them:
