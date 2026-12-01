@@ -1,92 +1,160 @@
-# 2004 OSRS Wiki RAG
+# 2004scape archive and wiki RAG
 
-Two layers over the same era: a **content-grounded archive** built from the Lost City server content, and a **wiki RAG** over a 2004-era edition of the Old School RuneScape wiki cut off at **6 December 2004** — the release of Monkey Madness I, and before the Dragon scimitar (29 March 2005).
+An offline, searchable archive for the 2004-era RuneScape preserved by [Lost City](https://github.com/LostCityRS), built for people playing the 2004scape servers on the 289 content revision.
 
-Retrieval and reading run offline. Nothing is uploaded anywhere.
+Two data layers over the same era, one database on top of them:
 
-| Layer | Location | Answers |
+| Layer | Source | Answers |
 |---|---|---|
-| Facts | `archive/` | item stats, shops, drop rates, wield requirements, quest stages — straight from the server content |
-| Prose | `era-wiki/` | era wiki text and rewritten quest guides, for context and walkthroughs |
+| **Facts** | Lost City server content, **January 17, 2005** edition | item stats, shop stock, drop rates, wield requirements, quest stages |
+| **Prose** | Old School RuneScape wiki, cut off **6 December 2004** | walkthroughs, descriptions, historical context |
 
-Start with the archive when you need a number, the wiki when you need an explanation. Where they disagree, the archive reflects the server revision.
+Where the two disagree, trust the facts layer: it is extracted from the same content the server runs. The wiki is a filtered *modern* wiki, not contemporaneous 2004 text.
 
-## Contents
+## What you get
 
-| File | Size | Purpose |
+| For | Use | What it does |
 |---|---|---|
-| `archive/2004scape_content.sqlite3` | 2.5 MB | content-grounded facts for the January 17, 2005 edition |
-| `archive/extract_content.py` | 15 KB | builds that database from a Lost City content checkout |
-| `archive/query.py` | 11 KB | CLI lookups, full-text search, `--wiki`, `--json` |
-| `archive/wikilink.py` | 3 KB | joins archive records to era wiki pages |
-| `archive/serve.py` | 4 KB | read-only JSON HTTP endpoint on 127.0.0.1 |
-| `archive/export_json.py` | 2 KB | dumps the tables to plain JSON |
-| `archive/build_site.py` | 13 KB | builds the offline site |
-| `archive/mcp_server.py` | 8 KB | MCP tools for AI clients |
-| `docs/index.html` | 2.1 MB | searchable offline site, data embedded, Pages-ready |
-| `era-wiki/rag_era.py` | 14 KB | retrieval and reading tool |
-| `era-wiki/OSRSRAG1_era.sqlite3` | 14 MB | prebuilt index, 10,409 chunks |
-| `era-wiki/osrs_wiki_2004_final.db` | 15 MB | era wiki edition, 4,558 pages (`pages(title, text)`) |
-| `era-wiki/quest_rewrites.jsonl` | 140 KB | 68 quest guides rewritten to the 2004 era |
-| `era-wiki/manifest.json` | 2 KB | build statistics and cutoff rule |
-| `era-wiki/final_build_report.json` | 96 B | final edition counts |
-| `era-wiki/build_final.py`, `era-wiki/fix_rewrites.py` | 4 KB | edition build and repair helpers |
+| Players | `docs/index.html` | one self-contained page: search, item/NPC/quest/shop pages, clickable drop tables |
+| AI clients | `archive/mcp_server.py` | seven MCP tools over stdio |
+| Scripts and bots | `archive/serve.py` | read-only JSON on `127.0.0.1:8765` |
+| Terminal | `archive/query.py` | fast lookups with `--wiki` and `--json` |
+| Bulk data | `archive/2004scape_content.sqlite3` | plain SQLite, plus `export_json.py` for JSON dumps |
 
-## Requirements
+Everything runs offline. Python 3.10+ and the standard library are the only requirements.
 
-- Python 3.10+
-- Both tools need only the standard library (`sqlite3`)
-- Optional: a local Ollama instance, or the `opencode` CLI, for the wiki `ask` command
+## Quick start: players
 
-## Usage
+Open `docs/index.html` — double-click works, no server needed.
 
-Archive lookups, from `archive/`:
+To publish it, in the repository go to **Settings → Pages → Deploy from a branch → `main` → `/docs`**. No build step runs on Pages; the file is committed ready to serve.
+
+Search `rune scimitar` or `lesser demon`, tab through Items / NPCs / Quests / Shops / Objects, and click any drop line to jump between the NPC and the item.
+
+## Quick start: terminal
 
 ```powershell
-python query.py item "Rune platebody"     # cost, worn slot, requirement, quest gate
-python query.py npc "Lesser demon"        # level, options, drop table with rates
-python query.py shop dragon               # stock lines with quantity and price
-python query.py quest dragon              # varps and stage constants
-python query.py search "rune scimitar"    # full-text across items, NPCs, objects
-python query.py item "Rune platebody" --wiki   # add the era wiki prose
-python serve.py --port 8765               # JSON endpoint for other tools
-python build_site.py                       # rebuild docs/index.html
+cd archive
+
+python query.py item "Rune platebody"          # cost, slot, wield requirement and quest gate
+python query.py npc "Lesser demon"             # level, options, drop table with real chances
+python query.py shop dragon                    # stock lines with quantity and price
+python query.py quest mm                       # varps and stage constants
+python query.py search "rune scimitar"         # full-text across items, NPCs, objects, quests
+python query.py item "Rune platebody" --wiki   # add the era wiki excerpt
+python query.py npc "Lesser demon" --json      # machine-readable
 ```
 
-For people, open `docs/index.html` ? search box, item/NPC/quest pages, clickable drop
-tables. For automation, `serve.py` or `mcp_server.py`.
+Example, from the January 17, 2005 content:
+
+```
+Rune platebody  [rune_platebody]
+  cost 65000 gp, free to play, slot torso, weight 22lb
+  requires Defence 40 after Dragon Slayer
+```
+
+## Quick start: AI clients (MCP)
+
+```json
+{
+  "mcp": {
+    "2004scape-archive": {
+      "type": "local",
+      "command": ["python", "archive/mcp_server.py"],
+      "enabled": true
+    }
+  }
+}
+```
+
+Tools: `archive_search`, `archive_item`, `archive_npc`, `archive_object`, `archive_shop`, `archive_quest`, `archive_wiki_page`.
+
+## Quick start: scripts
+
+```powershell
+cd archive
+python serve.py --port 8765
+curl "http://127.0.0.1:8765/item?name=Rune%20platebody&wiki=1"
+curl "http://127.0.0.1:8765/npc?name=Lesser%20demon"
+curl "http://127.0.0.1:8765/search?q=rune%20scimitar&limit=3"
+```
+
+Binds localhost only, read-only. Routes: `/stats`, `/search`, `/item`, `/npc`, `/object`, `/shop`, `/quest`, with `&wiki=1` to attach the era page.
+
+## What is inside
+
+Facts layer, `archive/2004scape_content.sqlite3` (2.5 MB):
+
+| Table | Rows |
+|---|---|
+| `items` | 2,659 |
+| `npcs` | 1,596 |
+| `objects` | 3,103 |
+| `shops` / `shop_stock` | 206 / 1,696 |
+| `drops` | 1,095 |
+| `equip_requirements` | 338 |
+| `quests` / `quest_stages` | 69 / 1,089 |
+
+Prose layer, `era-wiki/`:
+
+| Item | Size |
+|---|---|
+| `osrs_wiki_2004_final.db` — 4,558 pages, `pages(title, text)` | 15 MB |
+| `OSRSRAG1_era.sqlite3` — 10,409 chunks | 14 MB |
+| `quest_rewrites.jsonl` — 68 quest guides rewritten to the era | 140 KB |
+
+The wiki edition keeps pages whose `|release` field is on or before 6 December 2004 and drops the 23,652 later pages — no Hunter, Construction, Slayer, Farming, Grand Exchange or Dragon scimitar — plus 8,576 undated pages.
+
+## Rebuilding
+
+Rebuild the facts layer from any content checkout:
+
+```powershell
+git clone https://github.com/LostCityRS/Content content
+cd archive
+python extract_content.py --content ../content --out 2004scape_content.sqlite3
+python build_site.py            # regenerates docs/index.html
+```
+
+Point `--content` at a different revision and the database records that edition and commit in its `meta` table, so a rebuild is self-describing. The site, MCP server and JSON endpoint all read the same database.
 
 Wiki retrieval, from `era-wiki/`:
 
 ```powershell
-python rag_era.py context "dragon scimitar"        # retrieved passages, no generation
-python rag_era.py show "Monkey Madness I"          # one page or quest guide, verbatim
-python rag_era.py ask "How do I start Monkey Madness?"   # local model answers from the passages
-python rag_era.py index                            # rebuild the index from local files
+python rag_era.py context "dragon scimitar"              # retrieved passages, no model
+python rag_era.py show "Monkey Madness I"                # one page or guide, verbatim
+python rag_era.py ask "How do I start Monkey Madness?"   # local model answers from passages
 ```
 
-`context` and `show` never call a model. `ask` uses `RAG_MODEL` when set, otherwise a local Ollama model, and falls back to printing the retrieved passages if no model is reachable.
+`context` and `show` never call a model. `ask` uses `RAG_MODEL` when set, otherwise a local Ollama model, and prints the retrieved passages if no model is reachable.
 
-## What is in the edition
+## How the extraction works
 
-- 4,558 pages whose `|release` field is on or before 6 December 2004
-- 23,652 later pages excluded entirely — Hunter, Construction, Slayer, Farming, the Grand Exchange, the Dragon scimitar and Monkey Madness II among them
-- 8,576 undated pages excluded
-- Included pages are era-cleaned: lines naming post-2004 content are removed, along with History, Trivia, Update history, Gallery, See also and References sections
+- Configs (`.obj`, `.npc`, `.loc`, `.inv`) are `[section]` blocks of `key=value`; repeated sections merge with later keys winning.
+- Drop chances use the gap between consecutive thresholds in an `if` / `else if` chain over the `random(N)` denominator, so `1/128` means what it says rather than a raw threshold.
+- Wield requirements parse composite procedure names: `@levelrequire_dragon_slayer_quest_defence(40, …)` becomes "Defence 40 after Dragon Slayer".
+- Quest names come from the quest list interface, keyed by the same ids the quest folders use.
 
-## Index layout
-
-The index is an SQLite database with two tables:
-
-- `chunks(id, path, part, body)` — 10,409 text chunks taken from the era wiki database, era-cleaned page text, the quest rewrites and the edition's build notes
-- `state(path, mtime, size)` — build bookkeeping used by `index` for incremental updates
-
-Retrieval is keyword based: candidate chunks are filtered on the longest query term and ranked by term coverage and length-normalised frequency. Source labels in results are the file paths that were indexed at build time; some of those files are build-time notes that are not shipped here.
+`archive/README.md` documents each rule and its edge cases.
 
 ## Limitations
 
-This is a **filtered and cleaned edition of current wiki pages**, not a historical archive. The source dump holds only present-day revisions — the earliest available OSRS wiki revisions date from 2013 — so contemporaneous 2004 page text does not exist. Clean-up removes references to later content, but the underlying descriptions still reflect the modern OSRS game rather than a verbatim 2004 RuneScape snapshot. Quest steps and item or location facts are kept where they were available by the cutoff.
+- Config merge order follows sorted paths, which approximates the official build order; where two files set the same key, the later path wins.
+- NPC combat stats live in engine parameters rather than configs, so they are not in `items`/`npcs`.
+- Drop tables branching on variables other than `random(N)` are captured only where a random chain exists.
+- The wiki prose is a cleaned *modern* wiki, not a verbatim 2004 snapshot: the earliest available OSRS wiki revisions date from 2013.
+- The site is a single client-rendered file, so individual pages are not independently indexable by search engines.
 
 ## Attribution and licence
 
-Wiki text originates from the [Old School RuneScape Wiki](https://oldschool.runescape.wiki) and is licensed under CC BY-NC-SA 3.0: attribution required, non-commercial use only, share-alike. The rewritten quest guides are derived from that text and carry the same licence.
+Content facts are derived from [LostCityRS/Content](https://github.com/LostCityRS/Content). Its source code is MIT; the game assets and data inside are the intellectual property of Jagex Ltd and are included there for historical preservation. This repository republishes derived facts only — no models, sprites, caches or other assets — with attribution to Lost City and Jagex. Use it non-commercially.
+
+Wiki text originates from the [Old School RuneScape Wiki](https://oldschool.runescape.wiki) under CC BY-NC-SA 3.0: attribution required, non-commercial use only, share-alike. The rewritten quest guides carry the same licence.
+
+## Repository layout
+
+```
+archive/     facts layer: extractor, database, CLI, JSON server, MCP server, site builder
+docs/        generated offline site (GitHub Pages ready)
+era-wiki/    prose layer: 2004-era wiki edition, index and retrieval tool
+```
