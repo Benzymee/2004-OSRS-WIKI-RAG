@@ -254,12 +254,23 @@ export default {
         const tokens = tokenize(q);
 
         const entityRows = await load("entity", ENTITY_INDEX);
-        const wikiRows = await load("wiki", WIKI_INDEX);
+        const wikiIndex = await load("wiki", WIKI_INDEX);
+        // wiki-index rows are [slug, title, title_lower]; normalise to [kind, id, title]
+        const wikiRows = wikiIndex.map(([slug, title]) => ["wiki", slug, title]);
 
-        const titleHits = [
+        const ranked = [
           ...searchTitles(entityRows, tokens, q, kindFilter),
           ...(kindFilter && kindFilter !== "wiki" ? [] : searchTitles(wikiRows, tokens, q, null)),
-        ].sort((a, b) => b.score - a.score).slice(0, Math.min(limit, 4));
+        ].sort((a, b) => b.score - a.score);
+
+        // a facts page and a wiki page often share a title; keep the facts one
+        const byTitle = new Map();
+        for (const hit of ranked) {
+          const key = norm(hit.title);
+          const existing = byTitle.get(key);
+          if (!existing || (existing.kind === "wiki" && hit.kind !== "wiki")) byTitle.set(key, hit);
+        }
+        const titleHits = [...byTitle.values()].sort((a, b) => b.score - a.score).slice(0, Math.min(limit, 3));
 
         const seen = new Set(titleHits.map(h => h.kind + ":" + h.id));
         let hits = titleHits;

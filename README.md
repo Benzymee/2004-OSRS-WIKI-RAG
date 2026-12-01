@@ -17,6 +17,7 @@ Where the two disagree, trust the facts layer: it is extracted from the same con
 
 | For | Use | What it does |
 |---|---|---|
+| Cloud agents | `https://2004.benzymeshcwge.site` | one-call API: facts and prose, no local model |
 | Players | `docs/` | 7,639 static pages: search, item/NPC/quest/shop pages, clickable drop tables |
 | Crawlers and AI | `docs/llms.txt` | a plain-language index of the site and its data |
 | AI clients | `archive/mcp_server.py` | seven MCP tools over stdio |
@@ -25,6 +26,23 @@ Where the two disagree, trust the facts layer: it is extracted from the same con
 | Bulk data | `archive/2004scape_content.sqlite3` | plain SQLite, plus `export_json.py` for JSON dumps |
 
 Everything runs offline. Python 3.10+ and the standard library are the only requirements.
+
+## Query API
+
+**https://2004.benzymeshcwge.site**
+
+```text
+GET /v1/item?name=Rune platebody      cost, slot, requirement, quest gate, dropped by
+GET /v1/npc?name=Lesser demon         level, options, drop table with real chances
+GET /v1/quest?name=mm                 varps, scripts, stage constants
+GET /v1/shop?name=swordshop           stock with quantity and price
+GET /v1/search?q=?                    titles first, then era wiki text
+GET /v1/page?slug=Monkey_Madness_I    article as plain text
+```
+
+Facts come from the content database, so `Rune platebody` answers "Defence 40 after Dragon
+Slayer" rather than a wiki paraphrase. `worker/openapi.json` is ready to import as a ChatGPT
+Action; the source is `worker/` and `npm run deploy` republishes it.
 
 ## Quick start: players
 

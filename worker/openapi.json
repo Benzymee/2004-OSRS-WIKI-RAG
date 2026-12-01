@@ -1,0 +1,116 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "2004scape archive",
+    "description": "Item, NPC, quest and shop facts for the Lost City 2004 content (January 17, 2005 edition), plus the 2004-era wiki as readable prose. Facts come from the server content repository; prose from the Old School RuneScape Wiki (CC BY-NC-SA 3.0).",
+    "version": "1.0.0"
+  },
+  "servers": [
+    { "url": "https://2004.benzymeshcwge.site", "description": "Deployed API" }
+  ],
+  "paths": {
+    "/v1/search": {
+      "get": {
+        "operationId": "search2004",
+        "summary": "Search items, NPCs, quests, shops and era wiki pages",
+        "parameters": [
+          { "name": "q", "in": "query", "required": true, "schema": { "type": "string", "maxLength": 200 },
+            "description": "Question or keyword, for example \"rune platebody\" or \"where do I get rune platebody\"" },
+          { "name": "limit", "in": "query", "required": false, "schema": { "type": "integer", "minimum": 1, "maximum": 50, "default": 10 } },
+          { "name": "kind", "in": "query", "required": false,
+            "schema": { "type": "string", "enum": ["item", "npc", "quest", "shop", "object", "wiki"] } },
+          { "name": "snippets", "in": "query", "required": false, "schema": { "type": "string", "enum": ["0", "1"], "default": "1" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Ranked results",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "query": { "type": "string" },
+                    "took_ms": { "type": "integer" },
+                    "count": { "type": "integer" },
+                    "results": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "kind": { "type": "string" },
+                          "id": { "type": "string" },
+                          "title": { "type": "string" },
+                          "url": { "type": "string" },
+                          "matched": { "type": "string" },
+                          "snippet": { "type": "string" },
+                          "score": { "type": "number" }
+                        },
+                        "required": ["kind", "id", "title", "url"]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": { "description": "Missing or invalid query" }
+        }
+      }
+    },
+    "/v1/item": {
+      "get": {
+        "operationId": "getItem",
+        "summary": "Item facts: cost, worn slot, wield requirements with quest gates, which NPCs drop it",
+        "parameters": [
+          { "name": "name", "in": "query", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": { "200": { "description": "Item record" }, "404": { "description": "Not found" } }
+      }
+    },
+    "/v1/npc": {
+      "get": {
+        "operationId": "getNpc",
+        "summary": "NPC facts: combat level, options and the full drop table with real chances",
+        "parameters": [
+          { "name": "name", "in": "query", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": { "200": { "description": "NPC record" }, "404": { "description": "Not found" } }
+      }
+    },
+    "/v1/quest": {
+      "get": {
+        "operationId": "getQuest",
+        "summary": "Quest record: varps, script count and stage constants",
+        "parameters": [
+          { "name": "name", "in": "query", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": { "200": { "description": "Quest record" }, "404": { "description": "Not found" } }
+      }
+    },
+    "/v1/shop": {
+      "get": {
+        "operationId": "getShop",
+        "summary": "Shop stock with quantity and price per line",
+        "parameters": [
+          { "name": "name", "in": "query", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": { "200": { "description": "Shop record" }, "404": { "description": "Not found" } }
+      }
+    },
+    "/v1/page": {
+      "get": {
+        "operationId": "read2004Page",
+        "summary": "Read a wiki article or an entity page as plain text",
+        "parameters": [
+          { "name": "slug", "in": "query", "required": true, "schema": { "type": "string" } },
+          { "name": "kind", "in": "query", "required": false,
+            "schema": { "type": "string", "enum": ["wiki", "item", "npc", "quest", "shop", "object"], "default": "wiki" } }
+        ],
+        "responses": {
+          "200": { "description": "Page text", "content": { "text/plain": { "schema": { "type": "string" } } } },
+          "404": { "description": "Not found" }
+        }
+      }
+    }
+  }
+}
