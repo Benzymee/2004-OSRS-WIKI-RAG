@@ -30,6 +30,42 @@ python query.py quest dragon               # varps and stage constants
 python query.py search "rune scimitar"     # full-text across items, NPCs, objects
 ```
 
+## Wiki linking
+
+`--wiki` joins an archive record to its page in the era wiki edition next door, so one
+lookup returns the server fact and the prose:
+
+```powershell
+python query.py item "Rune platebody" --wiki
+python query.py quest mm --wiki
+```
+
+Matching is conservative: exact title first, then a prefix match that prefers titles
+without a parenthetical suffix. When nothing fits, no wiki block is printed rather than
+guessing.
+
+## JSON endpoint
+
+```powershell
+python serve.py --port 8765
+curl "http://127.0.0.1:8765/item?name=Rune%20platebody&wiki=1"
+curl "http://127.0.0.1:8765/npc?name=Lesser%20demon"
+curl "http://127.0.0.1:8765/search?q=rune%20scimitar&limit=3"
+```
+
+Binds `127.0.0.1` only, read-only, standard library only. Routes: `/stats`, `/search`,
+`/item`, `/npc`, `/object`, `/shop`, `/quest`; add `&wiki=1` to include the era wiki page.
+Errors come back as `{"error": ...}` with a 400 or 404.
+
+## JSON export
+
+```powershell
+python export_json.py --out json
+```
+
+One file per table plus `index.json`, for tools that cannot read SQLite. The output folder
+is git-ignored: regenerate it rather than committing a second copy of the data.
+
 ## Rebuilding
 
 ```powershell

@@ -16,8 +16,11 @@ Start with the archive when you need a number, the wiki when you need an explana
 | File | Size | Purpose |
 |---|---|---|
 | `archive/2004scape_content.sqlite3` | 2.5 MB | content-grounded facts for the January 17, 2005 edition |
-| `archive/extract_content.py` | 11 KB | builds that database from a Lost City content checkout |
-| `archive/query.py` | 7 KB | CLI lookups and full-text search |
+| `archive/extract_content.py` | 15 KB | builds that database from a Lost City content checkout |
+| `archive/query.py` | 11 KB | CLI lookups, full-text search, `--wiki`, `--json` |
+| `archive/wikilink.py` | 3 KB | joins archive records to era wiki pages |
+| `archive/serve.py` | 4 KB | read-only JSON HTTP endpoint on 127.0.0.1 |
+| `archive/export_json.py` | 2 KB | dumps the tables to plain JSON |
 | `era-wiki/rag_era.py` | 14 KB | retrieval and reading tool |
 | `era-wiki/OSRSRAG1_era.sqlite3` | 14 MB | prebuilt index, 10,409 chunks |
 | `era-wiki/osrs_wiki_2004_final.db` | 15 MB | era wiki edition, 4,558 pages (`pages(title, text)`) |
@@ -42,6 +45,8 @@ python query.py npc "Lesser demon"        # level, options, drop table with rate
 python query.py shop dragon               # stock lines with quantity and price
 python query.py quest dragon              # varps and stage constants
 python query.py search "rune scimitar"    # full-text across items, NPCs, objects
+python query.py item "Rune platebody" --wiki   # add the era wiki prose
+python serve.py --port 8765               # JSON endpoint for other tools
 ```
 
 Wiki retrieval, from `era-wiki/`:

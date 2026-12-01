@@ -157,6 +157,14 @@ def ops_of(block: dict[str, str]) -> str:
     return " | ".join(out)
 
 
+def tri(block: dict[str, str], key: str) -> int | None:
+    """True/False when the config states it, None when it falls back to a default."""
+    value = block.get(key)
+    if value is None:
+        return None
+    return 1 if value.strip().lower() in {"yes", "true", "1"} else 0
+
+
 def yes(block: dict[str, str], key: str) -> int:
     return 1 if str(block.get(key, "")).strip().lower() in {"yes", "true", "1"} else 0
 
@@ -333,7 +341,7 @@ def build(content: Path, out: Path) -> None:
         return (
             "INSERT OR REPLACE INTO items VALUES (?,?,?,?,?,?,?,?,?,?,?)",
             (section, block.get("name"), block.get("desc"), to_int(block.get("cost")),
-             yes(block, "members"), yes(block, "stackable"), yes(block, "tradeable"),
+             yes(block, "members"), yes(block, "stackable"), tri(block, "tradeable"),
              block.get("wearpos"), block.get("weight"), ops_of(block), "config"),
         )
 

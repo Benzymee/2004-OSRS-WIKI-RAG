@@ -4,39 +4,244 @@
 Examples:
     python query.py stats
     python query.py search "rune scimitar"
-    python query.py item "Rune scimitar"
-    python query.py npc "Lesser demon"
-    python query.py object "Furnace"
-    python query.py drops "Lesser demon"
-    python query.py shop "Varrock swordshop"
-    python query.py quest dragon
+    python query.py item "Rune platebody" --wiki
+    python query.py npc "Lesser demon" --json
+    python query.py shop dragon
+    python query.py quest mm
 
-Database defaults to 2004scape_content.sqlite3 next to this script.
+`--wiki` adds the matching 2004-era wiki page and a short excerpt, so one lookup
+returns both the server fact and the prose.
 """
 from __future__ import annotations
 
 import argparse
+import json
 import sqlite3
 import sys
 from pathlib import Path
 
-DB = Path(__file__).with_name("2004scape_content.sqlite3")
+HERE = Path(__file__).resolve().parent
+DB = HERE / "2004scape_content.sqlite3"
 
 
-def connect() -> sqlite3.Connection:
-    if not DB.is_file():
-        raise SystemExit(f"archive database missing: {DB.name} (build it with extract_content.py)")
-    con = sqlite3.connect(DB)
+def connect(path: Path = DB) -> sqlite3.Connection:
+    if not path.is_file():
+        raise SystemExit(f"archive database missing: {path.name} (build it with extract_content.py)")
+    con = sqlite3.connect(path)
     con.row_factory = sqlite3.Row
     return con
 
 
-def one(con, sql, args):
-    return con.execute(sql, args).fetchall()
+def _find(con, table: str, name: str, limit: int = 5) -> list[sqlite3.Row]:
+    exact = con.execute(
+        f"SELECT id, name FROM {table} WHERE id = ? COLLATE NOCASE OR name = ? COLLATE NOCASE",
+        (name, name),
+    ).fetchall()
+    if exact:
+        return exact[:limit]
+    return con.execute(
+        f"SELECT id, name FROM {table} WHERE name LIKE ? OR id LIKE ? ORDER BY length(id) LIMIT ?",
+        (f"%{name}%", f"%{name}%", limit),
+    ).fetchall()
 
 
-def cmd_stats(con, _args) -> None:
+# ---------------------------------------------------------------------------
+# record builders
+# ---------------------------------------------------------------------------
+
+def item_record(con, item_id: str) -> dict | None:
+    row = con.execute("SELECT * FROM items WHERE id = ? COLLATE NOCASE", (item_id,)).fetchone()
+    if not row:
+        return None
+    reqs = [dict(skill=r["skill"], level=r["level"], quest_gate=r["quest_gate"]) for r in con.execute(
+        "SELECT skill, level, quest_gate FROM equip_requirements WHERE item = ? COLLATE NOCASE",
+        (row["id"],))]
+    dropped_by = [r["npc"] for r in con.execute(
+        "SELECT npc FROM drops WHERE item = ? COLLATE NOCASE GROUP BY npc ORDER BY npc LIMIT 12",
+        (row["id"],))]
+    return {
+        "kind": "item",
+        "id": row["id"],
+        "name": row["name"],
+        "description": row["description"],
+        "cost": row["cost"],
+        "members": bool(row["members"]),
+        "stackable": bool(row["stackable"]),
+        "tradeable": None if row["tradeable"] is None else bool(row["tradeable"]),
+        "wear_slot": row["wearpos"],
+        "weight": row["weight"],
+        "options": row["ops"],
+        "requirements": reqs,
+        "dropped_by": dropped_by,
+    }
+
+
+def npc_record(con, npc_id: str) -> dict | None:
+    row = con.execute("SELECT * FROM npcs WHERE id = ? COLLATE NOCASE", (npc_id,)).fetchone()
+    if not row:
+        return None
+    drops = []
+    for d in con.execute(
+        "SELECT item, quantity, threshold, denominator, piece FROM drops WHERE npc = ? COLLATE NOCASE "
+        "ORDER BY threshold", (row["id"],)):
+        if d["piece"] and d["denominator"]:
+            chance = {"numerator": d["piece"], "denominator": d["denominator"],
+                      "text": f"{d['piece']}/{d['denominator']}"}
+        else:
+            chance = {"numerator": None, "denominator": None, "text": "always"}
+        drops.append({"item": d["item"], "quantity": d["quantity"], "chance": chance})
+    level = row["visible_level"]
+    return {
+        "kind": "npc",
+        "id": row["id"],
+        "name": row["name"],
+        "description": row["description"],
+        "combat_level": None if level in (None, "", "hide") else level,
+        "options": row["ops"],
+        "drops": drops,
+    }
+
+
+def object_record(con, object_id: str) -> dict | None:
+    row = con.execute("SELECT * FROM objects WHERE id = ? COLLATE NOCASE", (object_id,)).fetchone()
+    if not row:
+        return None
+    return {
+        "kind": "object",
+        "id": row["id"],
+        "name": row["name"],
+        "description": row["description"],
+        "size": row["size"],
+        "options": row["ops"],
+    }
+
+
+def shop_record(con, shop_id: str) -> dict | None:
+    row = con.execute("SELECT * FROM shops WHERE id = ? COLLATE NOCASE", (shop_id,)).fetchone()
+    if not row:
+        return None
+    stock = [{"item": s["item"], "quantity": s["quantity"], "price": s["price"]} for s in con.execute(
+        "SELECT item, quantity, price FROM shop_stock WHERE shop = ? ORDER BY position", (row["id"],))]
+    return {"kind": "shop", "id": row["id"], "size": row["size"],
+            "restock": row["restock"], "stock": stock}
+
+
+def quest_record(con, quest_id: str) -> dict | None:
+    row = con.execute("SELECT * FROM quests WHERE id = ? COLLATE NOCASE", (quest_id,)).fetchone()
+    if not row:
+        return None
+    stages = [{"value": s["value"], "stage": s["stage"], "constant": s["constant"]}
+              for s in con.execute(
+                  "SELECT constant, value, stage FROM quest_stages WHERE quest = ? ORDER BY value, stage",
+                  (row["id"],))]
+    return {"kind": "quest", "id": row["id"], "name": row["name"],
+            "varps": row["varps"], "scripts": row["scripts"], "stages": stages}
+
+
+BUILDERS = {
+    "item": (item_record, "items"),
+    "npc": (npc_record, "npcs"),
+    "object": (object_record, "objects"),
+    "shop": (shop_record, "shops"),
+    "quest": (quest_record, "quests"),
+}
+
+
+def build(con, kind: str, name: str, limit: int = 5) -> list[dict]:
+    builder, table = BUILDERS[kind]
+    out = []
+    for row in _find(con, table, name, limit):
+        rec = builder(con, row["id"])
+        if rec:
+            out.append(rec)
+    return out
+
+
+def attach_wiki(records: list[dict]) -> list[dict]:
+    try:
+        import wikilink
+    except ImportError:
+        return records
+    if not wikilink.available():
+        return records
+    for rec in records:
+        link = wikilink.page(rec.get("name") or rec["id"]) or wikilink.page(rec["id"])
+        if link:
+            rec["wiki"] = link
+    return records
+
+
+# ---------------------------------------------------------------------------
+# text rendering
+# ---------------------------------------------------------------------------
+
+def render(rec: dict) -> None:
+    kind = rec["kind"]
+    if kind == "item":
+        print(f"{rec['name']}  [{rec['id']}]")
+        if rec["description"]:
+            print(f"  {rec['description']}")
+        facts = []
+        if rec["cost"]:
+            facts.append(f"cost {rec['cost']} gp")
+        facts.append("members" if rec["members"] else "free to play")
+        if rec["stackable"]:
+            facts.append("stackable")
+        if rec["tradeable"] is False:
+            facts.append("untradeable")
+        if rec["wear_slot"]:
+            facts.append(f"slot {rec['wear_slot']}")
+        if rec["weight"]:
+            facts.append(f"weight {rec['weight']}")
+        print("  " + ", ".join(facts))
+        if rec["options"]:
+            print(f"  options: {rec['options']}")
+        for req in rec["requirements"]:
+            gate = f" after {req['quest_gate'].title()}" if req["quest_gate"] else ""
+            print(f"  requires {req['skill']} {req['level']}{gate}")
+        if rec["dropped_by"]:
+            print("  dropped by: " + ", ".join(rec["dropped_by"]))
+    elif kind == "npc":
+        level = f"level {rec['combat_level']}" if rec["combat_level"] else "no level shown"
+        print(f"{rec['name'] or rec['id']}  [{rec['id']}]  ({level})")
+        if rec["description"]:
+            print(f"  {rec['description']}")
+        if rec["options"]:
+            print(f"  options: {rec['options']}")
+        if rec["drops"]:
+            print("  drops:")
+            for d in rec["drops"]:
+                print(f"    {d['item']:<28} x{d['quantity']:<4} {d['chance']['text']}")
+    elif kind == "object":
+        print(f"{rec['name']}  [{rec['id']}]")
+        if rec["description"]:
+            print(f"  {rec['description']}")
+        if rec["size"]:
+            print(f"  size {rec['size']}")
+        if rec["options"]:
+            print(f"  options: {rec['options']}")
+    elif kind == "shop":
+        print(f"{rec['id']}  (size {rec['size']}, restock {rec['restock']})")
+        for s in rec["stock"]:
+            print(f"  {s['item']:<28} x{s['quantity']:<4} {s['price']} gp")
+    elif kind == "quest":
+        label = f"{rec['name']} [{rec['id']}]" if rec["name"] else rec["id"]
+        print(f"{label}  ({rec['scripts']} scripts)")
+        if rec["varps"]:
+            print(f"  varps: {rec['varps']}")
+        for s in rec["stages"]:
+            print(f"    {s['value']:>3}  {s['stage']:<26} {s['constant']}")
+    if rec.get("wiki"):
+        print(f"  wiki: {rec['wiki']['title']}")
+        if rec["wiki"]["excerpt"]:
+            print(f"    {rec['wiki']['excerpt']}")
+
+
+def cmd_stats(con, args) -> None:
     meta = dict(con.execute("SELECT key, value FROM meta").fetchall())
+    if args.json:
+        print(json.dumps(meta, indent=2))
+        return
     print(f"Source        : {meta.get('source', '?')}")
     print(f"Edition       : {meta.get('edition', '?')}")
     print(f"Content commit: {meta.get('commit') or 'unknown'}")
@@ -50,198 +255,68 @@ def cmd_search(con, args) -> None:
     rows = con.execute(
         "SELECT kind, id, name, snippet(search, 3, '[', ']', ' ... ', 12) AS s, bm25(search) AS score "
         "FROM search WHERE search MATCH ? ORDER BY bm25(search) LIMIT ?",
-        (args.text, args.limit),
+        (args.name, args.limit),
     ).fetchall()
+    if args.json:
+        print(json.dumps([dict(r) for r in rows], indent=2))
+        return
     if not rows:
         print("no matches")
         return
     for r in rows:
-        label = r["name"] or r["id"]
-        print(f"{r['kind']:<7} {label}  ({r['id']})")
+        print(f"{r['kind']:<7} {r['name'] or r['id']}  ({r['id']})")
         if r["s"]:
             print(f"        {r['s']}")
 
 
-def print_item(con, item_id: str) -> None:
-    row = con.execute("SELECT * FROM items WHERE id = ? COLLATE NOCASE", (item_id,)).fetchone()
-    if not row:
+def cmd_lookup(con, args) -> None:
+    records = build(con, args.command, args.name, args.limit)
+    if args.wiki:
+        records = attach_wiki(records)
+    if not records:
+        if args.json:
+            print(json.dumps({"error": f"no {args.command} found", "query": args.name}))
+        else:
+            print(f"no {args.command} found")
         return
-    print(f"{row['name']}  [{row['id']}]")
-    if row["description"]:
-        print(f"  {row['description']}")
-    facts = []
-    if row["cost"]:
-        facts.append(f"cost {row['cost']} gp")
-    facts.append("members" if row["members"] else "free to play")
-    if row["stackable"]:
-        facts.append("stackable")
-    if row["tradeable"]:
-        facts.append("tradeable")
-    if row["wearpos"]:
-        facts.append(f"slot {row['wearpos']}")
-    if row["weight"]:
-        facts.append(f"weight {row['weight']}")
-    print("  " + ", ".join(facts))
-    if row["ops"]:
-        print(f"  options: {row['ops']}")
-
-    reqs = con.execute(
-        "SELECT skill, level, quest_gate FROM equip_requirements WHERE item = ? COLLATE NOCASE",
-        (row["id"],),
-    ).fetchall()
-    for req in reqs:
-        gate = f" after {req['quest_gate'].title()}" if req["quest_gate"] else ""
-        print(f"  requires {req['skill']} {req['level']}{gate}")
-
-    drop = con.execute(
-        "SELECT npc FROM drops WHERE item = ? COLLATE NOCASE GROUP BY npc LIMIT 8", (row["id"],)
-    ).fetchall()
-    if drop:
-        print("  dropped by: " + ", ".join(d["npc"] for d in drop))
-
-
-def print_npc(con, npc_id: str) -> None:
-    row = con.execute("SELECT * FROM npcs WHERE id = ? COLLATE NOCASE", (npc_id,)).fetchone()
-    if not row:
+    if args.json:
+        print(json.dumps(records if len(records) > 1 else records[0], indent=2))
         return
-    level = f"level {row['visible_level']}" if row["visible_level"] and row["visible_level"] != "hide" else "no level shown"
-    print(f"{row['name'] or row['id']}  [{row['id']}]  ({level})")
-    if row["description"]:
-        print(f"  {row['description']}")
-    if row["ops"]:
-        print(f"  options: {row['ops']}")
-    drops = con.execute(
-        "SELECT item, quantity, threshold, denominator, piece FROM drops "
-        "WHERE npc = ? COLLATE NOCASE ORDER BY threshold", (row["id"],),
-    ).fetchall()
-    if drops:
-        print("  drops:")
-        for d in drops:
-            if d["piece"] and d["denominator"]:
-                rate = f"{d['piece']}/{d['denominator']}"
-            else:
-                rate = "always"
-            print(f"    {d['item']:<28} x{d['quantity']:<4} {rate}")
-
-
-def print_object(con, obj_id: str) -> None:
-    row = con.execute("SELECT * FROM objects WHERE id = ? COLLATE NOCASE", (obj_id,)).fetchone()
-    if not row:
-        return
-    print(f"{row['name']}  [{row['id']}]")
-    if row["description"]:
-        print(f"  {row['description']}")
-    if row["size"]:
-        print(f"  size {row['size']}")
-    if row["ops"]:
-        print(f"  options: {row['ops']}")
-
-
-def cmd_item(con, args) -> None:
-    rows = lookup(con, "items", args.name)
-    if not rows:
-        print("no item found")
-        return
-    for r in rows:
-        print_item(con, r["id"])
-
-
-def cmd_npc(con, args) -> None:
-    rows = lookup(con, "npcs", args.name)
-    if not rows:
-        print("no npc found")
-        return
-    for r in rows:
-        print_npc(con, r["id"])
-
-
-def cmd_object(con, args) -> None:
-    rows = lookup(con, "objects", args.name)
-    if not rows:
-        print("no object found")
-        return
-    for r in rows:
-        print_object(con, r["id"])
-
-
-def lookup(con, table: str, name: str, limit: int = 5):
-    exact = con.execute(
-        f"SELECT id, name FROM {table} WHERE id = ? COLLATE NOCASE OR name = ? COLLATE NOCASE",
-        (name, name),
-    ).fetchall()
-    if exact:
-        return exact[:limit]
-    return con.execute(
-        f"SELECT id, name FROM {table} WHERE name LIKE ? OR id LIKE ? LIMIT ?",
-        (f"%{name}%", f"%{name}%", limit),
-    ).fetchall()
-
-
-def cmd_drops(con, args) -> None:
-    rows = lookup(con, "npcs", args.name, 1)
-    if not rows:
-        print("no npc found")
-        return
-    print_npc(con, rows[0]["id"])
-
-
-def cmd_shop(con, args) -> None:
-    rows = con.execute(
-        "SELECT * FROM shops WHERE id = ? COLLATE NOCASE OR id LIKE ? LIMIT 5",
-        (args.name, f"%{args.name}%"),
-    ).fetchall()
-    if not rows:
-        print("no shop found")
-        return
-    for shop in rows:
-        print(f"{shop['id']}  (size {shop['size']}, restock {shop['restock']})")
-        stock = con.execute(
-            "SELECT item, quantity, price FROM shop_stock WHERE shop = ? ORDER BY position",
-            (shop["id"],),
-        ).fetchall()
-        for s in stock:
-            print(f"  {s['item']:<28} x{s['quantity']:<4} {s['price']} gp")
-
-
-def cmd_quest(con, args) -> None:
-    rows = con.execute(
-        "SELECT * FROM quests WHERE id = ? COLLATE NOCASE OR id LIKE ? LIMIT 5",
-        (args.name, f"%{args.name}%"),
-    ).fetchall()
-    if not rows:
-        print("no quest found")
-        return
-    for quest in rows:
-        label = f"{quest['name']} [{quest['id']}]" if quest["name"] else quest["id"]
-        print(f"{label}  ({quest['scripts']} scripts)")
-        if quest["varps"]:
-            print(f"  varps: {quest['varps']}")
-        stages = con.execute(
-            "SELECT constant, value, stage FROM quest_stages WHERE quest = ? ORDER BY value, stage",
-            (quest["id"],),
-        ).fetchall()
-        for s in stages:
-            print(f"    {s['value']:>3}  {s['stage']:<26} {s['constant']}")
+    for i, rec in enumerate(records):
+        if i:
+            print()
+        render(rec)
 
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="Query the 2004scape archive")
     sub = ap.add_subparsers(dest="command", required=True)
-    sub.add_parser("stats")
-    s = sub.add_parser("search")
-    s.add_argument("text")
-    s.add_argument("--limit", type=int, default=10)
-    for name in ("item", "npc", "object", "drops", "shop", "quest"):
+
+    st = sub.add_parser("stats")
+    st.add_argument("--json", action="store_true")
+
+    se = sub.add_parser("search")
+    se.add_argument("name")
+    se.add_argument("--limit", type=int, default=10)
+    se.add_argument("--json", action="store_true")
+
+    for name in ("item", "npc", "object", "shop", "quest"):
         p = sub.add_parser(name)
         p.add_argument("name")
-    args = ap.parse_args(argv)
+        p.add_argument("--limit", type=int, default=1 if name != "shop" else 5)
+        p.add_argument("--wiki", action="store_true", help="add the matching era wiki page")
+        p.add_argument("--json", action="store_true")
 
+    args = ap.parse_args(argv)
     con = connect()
-    handlers = {
-        "stats": cmd_stats, "search": cmd_search, "item": cmd_item, "npc": cmd_npc,
-        "object": cmd_object, "drops": cmd_drops, "shop": cmd_shop, "quest": cmd_quest,
-    }
-    handlers[args.command](con, args)
+
+    if args.command == "stats":
+        cmd_stats(con, args)
+    elif args.command == "search":
+        cmd_search(con, args)
+    else:
+        cmd_lookup(con, args)
+
     con.close()
     return 0
 
